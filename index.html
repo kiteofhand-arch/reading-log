@@ -1457,13 +1457,16 @@ async function ocrQuote(quoteId) {
   try {
     const lines = await recognize(quote.image_data_url);
     if (!lines.length) { showToast(ocrFailedMessage()); return; }
-    const text = lines.join("\n");
-    const last = lines[lines.length - 1] || "";
+    let body = lines.slice();
     let page_num = quote.page_num || "";
-    if (!page_num) {
-      const m = last.match(/(?:p\.?\s*)?(\d{1,4})\s*$/);
-      if (m && /^[^가-힣A-Za-z]*$/.test(last)) page_num = m[1];
+    if (!page_num && body.length > 1) {
+      const m = body[body.length - 1].match(/^(?:p\.?\s*)?(\d{1,4})$/i);
+      if (m) {
+        page_num = String(parseInt(m[1], 10));
+        body = body.slice(0, -1);
+      }
     }
+    const text = body.join("\n");
     await sbFetch("reading_quotes?id=eq." + encodeURIComponent(quoteId), {
       method: "PATCH",
       headers: { "Prefer": "return=minimal" },
@@ -1511,10 +1514,12 @@ async function runAllPendingOcr() {
       const lines = await recognize(q.image_data_url);
       if (!lines.length) { failed++; }
       else {
+        let body = lines.slice();
+        if (body.length > 1 && /^(?:p\.?\s*)?\d{1,4}$/i.test(body[body.length - 1])) body = body.slice(0, -1);
         await sbFetch("reading_quotes?id=eq." + encodeURIComponent(q.id), {
           method: "PATCH",
           headers: { "Prefer": "return=minimal" },
-          body: JSON.stringify({ text: lines.join("\n") }),
+          body: JSON.stringify({ text: body.join("\n") }),
         });
         done++;
       }
