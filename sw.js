@@ -1,4 +1,4 @@
-const CACHE = 'reading-log-v1';
+const CACHE = 'reading-log-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   let url;
   try { url = new URL(req.url); } catch (_) { return; }
-  // Only our own files: Supabase, the OCR CDN and the OCR models go straight to the network.
+  // Only our own files: Supabase and the cover OCR CDN go straight to the network.
   if (url.origin !== self.location.origin) return;
 
   e.respondWith(

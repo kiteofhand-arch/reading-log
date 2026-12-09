@@ -364,6 +364,14 @@
     white-space: pre-wrap;
     word-break: keep-all;
   }
+  .quote-note {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: keep-all;
+  }
+  .quote-hint { font-size: 12.5px; color: var(--muted); margin: -4px 0 12px; line-height: 1.55; }
   .quote-foot {
     display: flex;
     align-items: center;
@@ -502,14 +510,12 @@ const state = {
   confirmDeleteBook: false,
   confirmDeleteQuoteId: null,
   editingQuoteId: null,
-  showManualQuote: false,
   busy: false,
   ocrBusy: false,
   ocrText: "",
   draft: null,
   edit: null,
   detailLiner: "",
-  quoteDraft: { text: "", page_num: "" },
   installPrompt: null,
 };
 
@@ -639,15 +645,13 @@ async function loadAll() {
 }
 
 /* ───────────────── Derived helpers ───────────────── */
-function countPendingOcr() {
-  let books = 0, quotes = 0;
+/* 문장은 사진만 모으므로, 글자 뽑기가 남은 곳은 표지 사진뿐입니다. */
+function countPendingCovers() {
+  let books = 0;
   for (const b of state.books) {
     if (b.cover_data_url && !b.title) books++;
-    for (const q of (b.quotes || [])) {
-      if (q.image_data_url && !q.text) quotes++;
-    }
   }
-  return { books, quotes, total: books + quotes };
+  return books;
 }
 
 function getFilteredBooks() {
@@ -671,7 +675,7 @@ function getFilteredBooks() {
 /* ───────────────── Shelf ───────────────── */
 function renderShelf() {
   const totalQuotes = state.books.reduce((acc, b) => acc + ((b.quotes || []).length), 0);
-  const pending = countPendingOcr();
+  const pendingCovers = countPendingCovers();
   const list = getFilteredBooks();
 
   return `
@@ -686,11 +690,11 @@ function renderShelf() {
       </div>
     </div>
 
-    ${pending.total > 0 ? `
+    ${pendingCovers > 0 ? `
       <div class="ocr-banner">
-        <div class="ocr-banner-text">사진 ${pending.total}장에서 글자를 아직 안 뽑았어요</div>
-        <button class="ai-extract-btn" onclick="runAllPendingOcr()" ${state.ocrBusy ? "disabled" : ""}>
-          ${state.ocrBusy ? `<span class="spin">◌</span> 뽑는 중` : "✨ 사진에서 글자 뽑기"}
+        <div class="ocr-banner-text">표지 사진 ${pendingCovers}권의 글자를 아직 안 뽑았어요</div>
+        <button class="ai-extract-btn" onclick="runAllPendingCovers()" ${state.ocrBusy ? "disabled" : ""}>
+          ${state.ocrBusy ? `<span class="spin">◌</span> 뽑는 중` : "✨ 표지에서 글자 뽑기"}
         </button>
       </div>
     ` : ""}
@@ -870,46 +874,29 @@ function renderDetail() {
         📷 문장 사진 넣기
         <input type="file" accept="image/*" class="hidden" onchange="uploadQuotePhoto(event, '${esc(b.id)}')">
       </label>
-      <button class="btn-soft" onclick="toggleManualQuote()">+ 직접 적기</button>
     </div>
-
-    ${state.showManualQuote ? `
-      <div class="card-box">
-        <textarea id="new-quote-text" class="field-textarea" placeholder="기억하고 싶은 문장을 적어 주세요" oninput="state.quoteDraft.text=this.value">${esc(state.quoteDraft.text)}</textarea>
-        <div style="display:flex; gap:8px; margin-top:8px;">
-          <input id="new-quote-page" class="field-input" style="max-width:115px;" placeholder="p. 쪽수" value="${esc(state.quoteDraft.page_num)}" oninput="state.quoteDraft.page_num=this.value">
-          <button class="btn-primary" style="flex:1;" onclick="saveManualQuote('${esc(b.id)}')" ${state.busy ? "disabled" : ""}>문장 저장</button>
-        </div>
-      </div>
-    ` : ""}
+    <div class="quote-hint">사진만 올리면 바로 저장돼요. 쪽수나 짧은 메모는 나중에 ‘수정’에서 넣을 수 있어요.</div>
 
     ${(b.quotes || []).length === 0 ? `
       <div class="empty-state" style="padding:24px 16px;">
-        <div class="empty-desc" style="margin:0;">마음에 드는 페이지 사진을 올리면 사진에서 문장을 뽑아 드려요.</div>
+        <div class="empty-desc" style="margin:0;">마음에 드는 페이지를 사진으로 찍어 모아 보세요.</div>
       </div>
     ` : (b.quotes || []).map((q) => {
-      const qPending = !!q.image_data_url && !q.text;
       const isEditing = state.editingQuoteId === q.id;
+      const note = (q.text || "").trim();
       return `
         <div class="quote-card">
           ${q.image_data_url ? `<img class="quote-img" src="${esc(q.image_data_url)}" alt="문장 사진" onclick="openQuote('${esc(q.id)}')">` : ""}
           ${isEditing ? `
-            <textarea id="edit-q-text-${esc(q.id)}" class="field-textarea">${esc(q.text)}</textarea>
+            <textarea id="edit-q-text-${esc(q.id)}" class="field-textarea" placeholder="짧은 메모 (선택)">${esc(q.text)}</textarea>
             <div style="display:flex; gap:8px; margin-top:8px;">
               <input id="edit-q-page-${esc(q.id)}" class="field-input" style="max-width:115px;" placeholder="쪽수" value="${esc(q.page_num)}">
               <button class="btn-primary" onclick="saveQuoteEdit('${esc(q.id)}')">저장</button>
               <button class="btn-soft" onclick="state.editingQuoteId=null; render()">취소</button>
             </div>
-          ` : qPending ? `
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <span style="font-size:12.5px; color:var(--muted);">사진 저장 완료 · 글자 뽑기 전</span>
-              <button class="ai-extract-btn" onclick="ocrQuote('${esc(q.id)}')" ${state.ocrBusy ? "disabled" : ""}>
-                ${state.ocrBusy ? `<span class="spin">◌</span> 뽑는 중` : "✨ 사진에서 글자 뽑기"}
-              </button>
-            </div>
-          ` : `
-            <div class="quote-text">${esc(q.text)}</div>
-          `}
+          ` : (note ? `
+            <div class="quote-note">${esc(note)}</div>
+          ` : "")}
           <div class="quote-foot">
             <span>${q.page_num ? "p. " + esc(q.page_num) : ""}</span>
             <span style="display:flex; gap:8px; align-items:center;">
@@ -947,7 +934,7 @@ function renderAddModal() {
 
         ${d.cover_data_url ? `
           <button class="ai-extract-btn ghost" style="width:100%;" onclick="ocrDraftCover()" ${state.ocrBusy ? "disabled" : ""}>
-            ${state.ocrBusy ? `<span class="spin">◌</span> 글자 뽑는 중…` : "✨ 사진에서 글자 뽑기"}
+            ${state.ocrBusy ? `<span class="spin">◌</span> 글자 뽑는 중…` : "✨ 표지에서 글자 뽑기"}
           </button>
           <div id="ocr-status" class="${state.ocrBusy ? "ocr-status" : "hidden"}">
             <span class="ocr-bar-track"><span class="ocr-bar-fill" id="ocr-bar"></span></span>
@@ -1056,8 +1043,6 @@ function openBook(id, skipRender) {
   state.confirmDeleteBook = false;
   state.confirmDeleteQuoteId = null;
   state.editingQuoteId = null;
-  state.showManualQuote = false;
-  state.quoteDraft = { text: "", page_num: "" };
   state.detailLiner = b ? (b.one_liner || "") : "";
   state.edit = null;
   if (!skipRender) render();
@@ -1187,56 +1172,24 @@ async function doDeleteBook(bookId) {
 }
 
 /* ───────────────── Actions: quotes ───────────────── */
-function toggleManualQuote() {
-  state.showManualQuote = !state.showManualQuote;
-  if (state.showManualQuote) state.quoteDraft = { text: "", page_num: "" };
-  render();
-}
-
 async function uploadQuotePhoto(e, bookId) {
   const file = e.target.files && e.target.files[0];
   if (!file) return;
   try {
     showToast("사진 올리는 중...");
     const dataUrl = await compressImage(file);
-    const rows = await sbFetch("reading_quotes", {
-      method: "POST",
-      headers: { "Prefer": "return=representation" },
-      body: JSON.stringify({ book_id: bookId, text: "", page_num: "", image_data_url: dataUrl }),
-    });
-    await loadAll();
-    if (rows && rows[0] && !rows[0].text) {
-      showToast("사진 저장 완료! 글자를 뽑을까요?");
-      ocrQuote(rows[0].id);
-      return;
-    }
-    showToast("문장 사진 저장 완료!");
-  } catch (_) {
-    showToast("사진 업로드에 실패했어요");
-  }
-}
-
-async function saveManualQuote(bookId) {
-  const text = (state.quoteDraft.text || "").trim();
-  const page_num = (state.quoteDraft.page_num || "").trim();
-  if (!text) { showToast("문장을 적어 주세요"); return; }
-  state.busy = true;
-  render();
-  try {
     await sbFetch("reading_quotes", {
       method: "POST",
       headers: { "Prefer": "return=minimal" },
-      body: JSON.stringify({ book_id: bookId, text, page_num, image_data_url: "" }),
+      body: JSON.stringify({ book_id: bookId, text: "", page_num: "", image_data_url: dataUrl }),
     });
-    state.showManualQuote = false;
-    state.quoteDraft = { text: "", page_num: "" };
     await loadAll();
-    showToast("문장이 저장되었어요");
+    showToast("문장 사진을 저장했어요");
   } catch (_) {
-    showToast("저장에 실패했어요");
+    showToast("사진 업로드에 실패했어요");
   } finally {
-    state.busy = false;
-    render();
+    const input = e && e.target;
+    if (input) input.value = "";
   }
 }
 
@@ -1446,50 +1399,10 @@ async function ocrBookCover(bookId) {
   }
 }
 
-async function ocrQuote(quoteId) {
-  if (state.ocrBusy) return;
-  let quote = null;
-  for (const b of state.books) {
-    const q = (b.quotes || []).find((x) => x.id === quoteId);
-    if (q) { quote = q; break; }
-  }
-  if (!quote || !quote.image_data_url) { showToast("문장 사진이 없어요"); return; }
-  try {
-    const lines = await recognize(quote.image_data_url);
-    if (!lines.length) { showToast(ocrFailedMessage()); return; }
-    let body = lines.slice();
-    let page_num = quote.page_num || "";
-    if (!page_num && body.length > 1) {
-      const m = body[body.length - 1].match(/^(?:p\.?\s*)?(\d{1,4})$/i);
-      if (m) {
-        page_num = String(parseInt(m[1], 10));
-        body = body.slice(0, -1);
-      }
-    }
-    const text = body.join("\n");
-    await sbFetch("reading_quotes?id=eq." + encodeURIComponent(quoteId), {
-      method: "PATCH",
-      headers: { "Prefer": "return=minimal" },
-      body: JSON.stringify({ text, page_num }),
-    });
-    await loadAll();
-    showToast("사진에서 문장을 뽑았어요. 수정으로 다듬을 수 있어요.");
-  } catch (_) {
-    showToast(ocrFailedMessage());
-  } finally {
-    state.ocrBusy = false;
-    render();
-  }
-}
-
-async function runAllPendingOcr() {
+async function runAllPendingCovers() {
   if (state.ocrBusy) return;
   const pendingBooks = state.books.filter((b) => b.cover_data_url && !b.title);
-  const pendingQuotes = [];
-  for (const b of state.books) {
-    for (const q of (b.quotes || [])) if (q.image_data_url && !q.text) pendingQuotes.push(q);
-  }
-  const total = pendingBooks.length + pendingQuotes.length;
+  const total = pendingBooks.length;
   if (!total) { showToast("뽑을 사진이 없어요"); return; }
   let done = 0, failed = 0;
   for (const b of pendingBooks) {
@@ -1508,27 +1421,9 @@ async function runAllPendingOcr() {
     } catch (_) { failed++; }
     state.ocrBusy = false; render();
   }
-  for (const q of pendingQuotes) {
-    showToast("문장 글자 뽑는 중… (" + (done + failed + 1) + "/" + total + ")");
-    try {
-      const lines = await recognize(q.image_data_url);
-      if (!lines.length) { failed++; }
-      else {
-        let body = lines.slice();
-        if (body.length > 1 && /^(?:p\.?\s*)?\d{1,4}$/i.test(body[body.length - 1])) body = body.slice(0, -1);
-        await sbFetch("reading_quotes?id=eq." + encodeURIComponent(q.id), {
-          method: "PATCH",
-          headers: { "Prefer": "return=minimal" },
-          body: JSON.stringify({ text: body.join("\n") }),
-        });
-        done++;
-      }
-    } catch (_) { failed++; }
-    state.ocrBusy = false; render();
-  }
   await loadAll();
-  if (failed === 0) showToast("사진 " + done + "장에서 글자를 뽑았어요");
-  else showToast("글자 " + done + "장 완료 · " + failed + "장은 직접 입력해 주세요");
+  if (failed === 0) showToast("표지 " + done + "권에서 글자를 뽑았어요");
+  else showToast("표지 " + done + "권 완료 · " + failed + "권은 직접 입력해 주세요");
 }
 
 /* ───────────────── Install + service worker ───────────────── */
