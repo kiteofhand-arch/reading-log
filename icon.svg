@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="내 독서 기록장">
+  <rect width="512" height="512" rx="112" fill="#B85035"/>
+  <path d="M256 198c-26-22-66-32-114-32-8 0-14 6-14 14v182c0 8 6 14 14 14 48 0 88 10 114 32z" fill="#FAF7F2"/>
+  <path d="M256 198c26-22 66-32 114-32 8 0 14 6 14 14v182c0 8-6 14-14 14-48 0-88 10-114 32z" fill="#FAF7F2"/>
+  <path d="M256 198v210" stroke="#E3A692" stroke-width="8" stroke-linecap="round"/>
+  <g stroke="#B85035" stroke-width="13" stroke-linecap="round" opacity="0.5">
+    <path d="M168 236h54"/>
+    <path d="M168 272h54"/>
+    <path d="M168 308h36"/>
+    <path d="M290 236h54"/>
+    <path d="M290 272h54"/>
+    <path d="M290 308h36"/>
+  </g>
+</svg>
